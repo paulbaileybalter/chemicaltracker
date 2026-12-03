@@ -211,6 +211,7 @@
     padding:5px 6px; font-size:13px; font-weight:600; color:var(--ink); text-align:right;
   }
   .num-in:focus{outline:2px solid var(--teal); outline-offset:0; border-color:var(--teal); background:#fff;}
+  .num-in.min-in{background:#fff; font-weight:700;}
   .num-in.order-in{background:#fff; border-color:var(--orange);}
   .num-in.order-in:focus{outline-color:var(--orange);}
   .txt-in{
@@ -617,12 +618,12 @@
     { id:"octave",       name:"Octave FS",              code:"",                         supplier:"EcoLab", description:"Foaming acid for external tank cleaning",     unit:"x 25L",         min:2,    storage:"Small bund among acids" },
     { id:"lubodrive",    name:"LuboDrive",              code:"",                         supplier:"EcoLab", description:"Keg line conveyor lube",                      unit:"units",         min:1,    storage:"Small bund among acids" },
     { id:"stonekleen",   name:"Super StoneKleen",       code:"",                         supplier:"EcoLab", description:"High nitric acid CIP detergent",              unit:"x 15L",  min:6,    storage:"Shared 550L bund" },
-    { id:"trimeta",      name:"Trimeta PSF 1000L",      code:"",                         supplier:"EcoLab", description:"Nitric / phosphoric acid detergent",          unit:"x 1000L IBC",  min:5,    storage:"" },
+    { id:"trimeta",      name:"Trimeta PSF 1000L",      code:"",                         supplier:"EcoLab", description:"Nitric / phosphoric acid detergent",          unit:"x 1000L IBC",  min:6,    storage:"" },
     { id:"boiler_tannin",name:"22309PLUS.11H",          code:"",                         supplier:"Nalco",  description:"Tannin-based boiler treatment",               unit:"units",         min:2,    storage:"Small bund among acids" },
     { id:"topax",        name:"Topax 686",              code:"",                         supplier:"EcoLab", description:"Foaming chlorinated detergent sanitiser",     unit:"x 15L",  min:10,  storage:"Caustic storage bund" },
     { id:"cip_liquid",   name:"Liquid CIP Cleaner",     code:"",                         supplier:"EcoLab", description:"Caustic for keg washing (CO2 suitable)",      unit:"x 200L drum",  min:1,    storage:"Caustic racking" },
     { id:"sanimaxx",     name:"SaniMaxx",               code:"",                         supplier:"EcoLab", description:"Detergent for the canning line belts",        unit:"x 15L",         min:1,    storage:"Small bund among acids" },
-    { id:"bru_solv",     name:"Bru-Solv 1000LT",        code:"SCHUTZ 21378",            supplier:"EcoLab", description:"Bulk caustic detergent",                      unit:"x 1000L IBC",  min:6,    storage:"1 on M/D tank, 1 on 1100L bund, 2 on caustic racking over permanent bund" },
+    { id:"bru_solv",     name:"Bru-Solv 1000LT",        code:"SCHUTZ 21378",            supplier:"EcoLab", description:"Bulk caustic detergent",                      unit:"x 1000L IBC",  min:7,    storage:"1 on M/D tank, 1 on 1100L bund, 2 on caustic racking over permanent bund" },
     { id:"alks500",      name:"ALKS500",                code:"",                         supplier:"Nalco",  description:"Water treatment caustic — tracked as % remaining in the IBC currently in use",                     unit:"% full",  min:30, inputStep:1, orderUnit:"x 1000L IBC", fixedOrderQty:1, storage:"1 in use at DME TW, 1 in storage (caustic racking) — 1100L bund" },
     { id:"acid700",      name:"ACID700",                code:"",                         supplier:"Nalco",  description:"Water treatment acid — tracked as % remaining in the IBC currently in use",                        unit:"% full",  min:45, inputStep:1, orderUnit:"x 1000L IBC", fixedOrderQty:1, storage:"1 in use at DME TW, 1 in storage (acid area) — 1100L bund" },
     { id:"glycol",       name:"Pur-Spec 6595 (Glycol)", code:"",                         supplier:"Sopura", description:"Glycol for chillers",                         unit:"x 200L",        min:1,    storage:"Food grade — no bund needed, can warehouse" },
@@ -650,6 +651,7 @@
     for(var i=0;i<CHEMICALS.length;i++) if(CHEMICALS[i].id===id) return CHEMICALS[i];
     return null;
   }
+  CHEMICALS.forEach(function(c){ c.defaultMin = c.min; }); // code default; per-chemical edits live in state.minOverrides
   var ACTIVE_CHEMICALS = CHEMICALS.filter(function(c){ return c.active !== false; });
 
   /* ------------------------------------------------------------
@@ -739,6 +741,7 @@
     return {
       history: buildSeedHistory(),
       current: emptyCurrent(todayOrNextFriday()),
+      minOverrides: {},
       updatedAt: 0
     };
   }
@@ -806,7 +809,18 @@
     return null;
   }
 
+  // Minimums edited on the site are stored in state.minOverrides (synced like
+  // everything else) and layered over the defaults in the CHEMICALS array.
+  function applyMinOverrides(s){
+    if(!s.minOverrides || typeof s.minOverrides !== 'object') s.minOverrides = {};
+    CHEMICALS.forEach(function(chem){
+      var o = s.minOverrides[chem.id];
+      chem.min = (typeof o === 'number' && isFinite(o) && o >= 0) ? o : chem.defaultMin;
+    });
+  }
+
   function reconcileState(s){
+    applyMinOverrides(s);
     if(!s.history) s.history = [];
     if(!s.current) s.current = emptyCurrent(todayOrNextFriday());
     var c = s.current;
@@ -972,7 +986,7 @@
         tr.innerHTML =
           '<td><div class="chem-name">'+esc(chem.name)+(isActive?'':' <span style="font-weight:400;font-size:10.5px;">(discontinued)</span>')+'</div>'+
           (descBits.length ? '<div class="chem-desc" title="'+esc(descBits.join(' — '))+'">'+esc(descBits[0])+'</div>' : '')+'</td>'+
-          '<td>'+fmtNum(chem.min)+'</td>'+
+          '<td>'+(isActive ? '<input type="number" min="0" step="'+stepAttr+'" class="num-in min-in" data-chem="'+chem.id+'" data-role="min" title="Click to change the minimum stock level" value="'+chem.min+'">' : fmtNum(chem.min))+'</td>'+
           '<td>'+(isActive ? '<input type="number" step="'+stepAttr+'" class="num-in" data-chem="'+chem.id+'" data-role="count" value="'+(count===null||count===undefined?'':count)+'"><span class="unit-lbl">'+esc(chem.unit)+'</span>' : '—')+'</td>'+
           '<td>'+(isActive ? '<span class="status-pill '+status+'"><i></i>'+STATUS_LABEL[status]+'</span>' : '—')+'</td>'+
           '<td><span class="suggested'+(sug&&sug>0?' has':'')+'">'+(sug===null?'—':fmtNum(sug))+'</span></td>'+
@@ -981,6 +995,22 @@
         tbody.appendChild(tr);
     });
 
+    tbody.querySelectorAll('input[data-role="min"]').forEach(function(inp){
+      inp.addEventListener('input', function(){
+        if(this.value === '' || isNaN(Number(this.value)) || Number(this.value) < 0) return;
+        var id = this.getAttribute('data-chem');
+        var chem = chemById(id);
+        var v = Number(this.value);
+        chem.min = v;
+        if(!state.minOverrides) state.minOverrides = {};
+        if(v === chem.defaultMin) delete state.minOverrides[id]; else state.minOverrides[id] = v;
+        markDirty();
+        renderStockRowDerived(id);
+        renderPOGroups();
+        renderTrend();
+        renderLowStockPill();
+      });
+    });
     tbody.querySelectorAll('input[data-role="count"]').forEach(function(inp){
       inp.addEventListener('input', function(){
         var id = this.getAttribute('data-chem');

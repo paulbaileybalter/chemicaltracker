@@ -78,6 +78,10 @@ npm run dev
 - Check the Worker's logs in the Cloudflare dashboard (Observability is enabled in `wrangler.jsonc`). An exception on `/api/sync` with no useful detail usually means the `CHEM_KV` binding didn't get created/linked — confirm a KV namespace actually exists for this Worker under **Workers & Pages → chemicaltracker → Settings → Bindings**, and that the last deploy ran `npx wrangler deploy` (dashboard-triggered redeploys have previously broken binding setup for this project).
 - The site still falls back to saving locally on that device if `/api/sync` is unreachable, so nobody loses their in-progress count even if sync is temporarily down.
 
+## Changing minimum stock levels
+
+Click any value in the **Min** column of the stocktake and type a new number — the status, suggested order and purchase orders update straight away, and the change syncs to everyone. Edited minimums are stored in the tracker's data (not in the code), so they survive redeploys. Setting a value back to the default in `index.html` clears the edit. Past weeks' trend charts use the current minimum.
+
 ## Updating the chemical list
 
 The chemical master list (name, supplier, min stock, storage) lives near the top of the `<script>` block in `public/index.html`, in the `CHEMICALS` array. Adding a new chemical, retiring one (set `active: false` like `Cellarwash`), or changing a min stock level is a matter of editing that array and redeploying — there's no separate database for it, since the list changes rarely compared to the weekly counts.
